@@ -1,0 +1,8 @@
+export default defineRouteMiddleware((to) => {
+  if (to.path === '/login') return
+
+  const auth = useCookie('auth')
+  if (!auth.value) {
+    return navigateTo('/login')
+  }
+})

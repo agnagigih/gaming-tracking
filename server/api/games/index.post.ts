@@ -1,1 +1,4 @@
-export default defineEventHandler(async (event) => addGame(parseInput(await readBody(event))))
+export default defineEventHandler(async (event) => {
+  requireAuth(event)
+  return addGame(parseInput(await readBody(event)))
+})
