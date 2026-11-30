@@ -50,20 +50,107 @@ const statusChart = computed(() => ({
 }))
 
 // Best-value games first (lowest cost per hour), top 10
-const cphChart = computed(() => {
-  const truncate = (s: string, n = 20) => s.length > n ? s.slice(0, n) + '…' : s
-  const rows = games.value
+const cphRows = computed(() => {
+  return games.value
     .filter(g => g.status !== 'Wishlist' && g.hours > 0)
     .map(g => ({ title: g.title, cph: costPerHour(g)! }))
     .sort((a, b) => a.cph - b.cph)
     .slice(0, 10)
+})
+
+const cphChart = computed(() => {
+  const truncate = (s: string, n = 20) => s.length > n ? s.slice(0, n) + '…' : s
+  const rows = cphRows.value
   return {
     color: ['#2563eb'],
-    tooltip: { trigger: 'axis' },
+    tooltip: {
+      trigger: 'axis',
+      formatter: (params: any) => {
+        const p = params[0]
+        const idx = p.dataIndex
+        const fullTitle = rows[idx]?.title || p.name
+        return `${fullTitle}<br/>Cost/hr: ${money(p.value)}`
+      }
+    },
     grid: { left: 8, right: 16, top: 16, bottom: 8, containLabel: true },
     xAxis: { type: 'value', axisLabel: { color: isDark.value ? '#f3f4f6' : '#111827' } },
     yAxis: { type: 'category', inverse: true, data: rows.map(r => truncate(r.title)), axisLabel: { color: isDark.value ? '#f3f4f6' : '#111827' } },
     series: [{ type: 'bar', data: rows.map(r => +r.cph.toFixed(2)) }]
+  }
+})
+
+// Platform breakdown: cost per hour by platform
+const platformChart = computed(() => {
+  const byPlatform = new Map<string, { spent: number, hours: number, count: number }>()
+  games.value.forEach(g => {
+    const platform = g.platform || 'Other'
+    const stats = byPlatform.get(platform) || { spent: 0, hours: 0, count: 0 }
+    stats.spent += g.price
+    stats.hours += g.hours
+    stats.count += 1
+    byPlatform.set(platform, stats)
+  })
+  const rows = Array.from(byPlatform.entries())
+    .map(([platform, s]) => ({ platform, cph: s.hours > 0 ? s.spent / s.hours : 0, spent: s.spent, count: s.count }))
+    .sort((a, b) => b.cph - a.cph)
+
+  return {
+    color: ['#06b6d4'],
+    tooltip: {
+      trigger: 'axis',
+      formatter: (params: any) => {
+        const p = params[0]
+        return `${p.name}<br/>Cost/hr: ${money(p.value)}`
+      }
+    },
+    grid: { left: 8, right: 16, top: 16, bottom: 8, containLabel: true },
+    xAxis: { type: 'value', axisLabel: { color: isDark.value ? '#f3f4f6' : '#111827' } },
+    yAxis: { type: 'category', data: rows.map(r => r.platform), axisLabel: { color: isDark.value ? '#f3f4f6' : '#111827' } },
+    series: [{ type: 'bar', data: rows.map(r => +r.cph.toFixed(2)) }]
+  }
+})
+
+// Scatter plot: cost vs hours played
+const scatterChart = computed(() => {
+  const statusColors = { Owned: '#6366f1', Wishlist: '#3b82f6', Playing: '#f59e0b', Completed: '#10b981' } as const
+  const data = games.value
+    .filter(g => g.hours >= 0)
+    .map(g => ({
+      name: g.title,
+      value: [g.hours, g.price],
+      status: g.status,
+      itemStyle: { color: statusColors[g.status] }
+    }))
+
+  return {
+    tooltip: {
+      trigger: 'item',
+      formatter: (params: any) => `${params.name}<br/>Hours: ${params.value[0]}<br/>Cost: ${money(params.value[1])}`
+    },
+    grid: { left: 50, right: 16, top: 16, bottom: 40, containLabel: true },
+    xAxis: {
+      type: 'value',
+      name: 'Hours Played',
+      axisLabel: { color: isDark.value ? '#f3f4f6' : '#111827' },
+      nameTextStyle: { color: isDark.value ? '#f3f4f6' : '#111827' }
+    },
+    yAxis: {
+      type: 'value',
+      name: 'Cost',
+      axisLabel: { color: isDark.value ? '#f3f4f6' : '#111827' },
+      nameTextStyle: { color: isDark.value ? '#f3f4f6' : '#111827' }
+    },
+    series: [{
+      type: 'scatter',
+      data,
+      symbolSize: 8,
+      emphasis: { itemStyle: { borderColor: isDark.value ? '#fff' : '#000', borderWidth: 2 } }
+    }],
+    legend: {
+      data: ['Owned', 'Playing', 'Completed', 'Wishlist'],
+      textStyle: { color: isDark.value ? '#f3f4f6' : '#111827' },
+      bottom: 0
+    }
   }
 })
 </script>
@@ -89,5 +176,16 @@ const cphChart = computed(() => {
         <EChart :option="cphChart" />
       </UCard>
     </div>
+
+    <UCard>
+      <template #header>Cost per hour by platform</template>
+      <EChart :option="platformChart" />
+    </UCard>
+
+    <UCard>
+      <template #header>Cost vs hours played</template>
+      <div class="text-xs text-muted mb-2">Bottom-right = gems (high hours, low cost) • Top-left = regrets (low hours, high cost)</div>
+      <EChart :option="scatterChart" />
+    </UCard>
   </div>
 </template>
