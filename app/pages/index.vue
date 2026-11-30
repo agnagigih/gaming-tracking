@@ -1,4 +1,15 @@
 <script setup lang="ts">
+definePageMeta({
+  middleware: (to) => {
+    if (process.client) {
+      const auth = useCookie('auth')
+      if (!auth.value) {
+        return navigateTo('/login')
+      }
+    }
+  }
+})
+
 import { costPerHour, summarize } from '~~/shared/types'
 
 const { games, error } = useGames()
